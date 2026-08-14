@@ -1,0 +1,160 @@
+import ResultCard, { ResultList } from './ResultCard';
+
+const ICONS = {
+  summary: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    </svg>
+  ),
+  facts: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  ),
+  clauses: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+    </svg>
+  ),
+  rights: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" />
+    </svg>
+  ),
+  dates: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+    </svg>
+  ),
+  phrases: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+    </svg>
+  ),
+  risks: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+    </svg>
+  ),
+};
+
+/**
+ * Dashboard displaying all legal analysis results in organized cards.
+ */
+function ResultDashboard({ analysis, fileName, onReset }) {
+  const sections = [
+    {
+      key: 'summary',
+      title: 'Document Summary',
+      variant: 'summary',
+      icon: ICONS.summary,
+      content: (
+        <p className="text-sm leading-relaxed">{analysis.summary || 'No summary available.'}</p>
+      ),
+      fullWidth: true,
+    },
+    {
+      key: 'keyFacts',
+      title: 'Key Facts',
+      icon: ICONS.facts,
+      content: (
+        <ResultList items={analysis.keyFacts} emptyMessage="No key facts identified." />
+      ),
+    },
+    {
+      key: 'clauses',
+      title: 'Important Clauses',
+      icon: ICONS.clauses,
+      content: (
+        <ResultList items={analysis.clauses} emptyMessage="No clauses identified." />
+      ),
+    },
+    {
+      key: 'rights',
+      title: 'Rights & Obligations',
+      icon: ICONS.rights,
+      content: (
+        <ResultList items={analysis.rights} emptyMessage="No rights or obligations identified." />
+      ),
+    },
+    {
+      key: 'dates',
+      title: 'Important Dates',
+      variant: 'highlight',
+      icon: ICONS.dates,
+      content: analysis.dates?.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {analysis.dates.map((date, i) => (
+            <span key={i} className="inline-flex items-center px-3 py-1.5 bg-amber-100
+                                     text-amber-800 rounded-full text-sm font-medium">
+              {date}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-gray-500 italic">No dates identified.</p>
+      ),
+    },
+    {
+      key: 'legalPhrases',
+      title: 'Legal Phrases',
+      icon: ICONS.phrases,
+      content: (
+        <ResultList items={analysis.legalPhrases} emptyMessage="No legal phrases identified." />
+      ),
+    },
+    {
+      key: 'risks',
+      title: 'Risk Analysis',
+      variant: 'risk',
+      icon: ICONS.risks,
+      content: (
+        <ResultList items={analysis.risks} emptyMessage="No risks identified." />
+      ),
+      fullWidth: true,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Dashboard Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Analysis Results</h2>
+          {fileName && (
+            <p className="text-sm text-gray-500 mt-1">
+              Document: <span className="font-medium text-gray-700">{fileName}</span>
+            </p>
+          )}
+        </div>
+        <button onClick={onReset} className="btn-secondary self-start sm:self-auto">
+          Analyze Another Document
+        </button>
+      </div>
+
+      {/* Result Cards Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {sections.map((section) => (
+          <ResultCard
+            key={section.key}
+            title={section.title}
+            icon={section.icon}
+            variant={section.variant}
+            className={section.fullWidth ? 'lg:col-span-2' : ''}
+          >
+            {section.content}
+          </ResultCard>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default ResultDashboard;
