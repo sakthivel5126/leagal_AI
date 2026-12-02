@@ -1,10 +1,7 @@
 import { useRef, useState, useCallback } from 'react';
 
-const ACCEPTED_EXTENSIONS = '.pdf,.docx';
+const ACCEPTED_EXTENSIONS = '.pdf,.docx,.txt';
 
-/**
- * Drag-and-drop file upload zone with browse fallback.
- */
 function DragDropUpload({ onFileSelect, selectedFile, disabled }) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
@@ -25,9 +22,7 @@ function DragDropUpload({ onFileSelect, selectedFile, disabled }) {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-
     if (disabled) return;
-
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
       onFileSelect(files[0]);
@@ -58,7 +53,7 @@ function DragDropUpload({ onFileSelect, selectedFile, disabled }) {
       onDrop={handleDrop}
       onClick={handleBrowse}
       className={`
-        relative border-2 border-dashed rounded-xl p-8 sm:p-12 text-center cursor-pointer
+        relative border-2 border-dashed rounded-xl p-8 sm:p-10 text-center cursor-pointer
         transition-all duration-200
         ${isDragging
           ? 'border-primary-500 bg-primary-50 scale-[1.01]'
@@ -99,12 +94,8 @@ function DragDropUpload({ onFileSelect, selectedFile, disabled }) {
             </svg>
           </div>
           <div>
-            <p className="text-lg font-semibold text-gray-700">
-              Drag &amp; drop your legal document here
-            </p>
-            <p className="text-sm text-gray-500 mt-2">
-              Supports PDF and DOCX files up to 10MB
-            </p>
+            <p className="text-lg font-semibold text-gray-700">Drag &amp; drop your legal document here</p>
+            <p className="text-sm text-gray-500 mt-2">Supports PDF, DOCX, and TXT files up to 10MB</p>
           </div>
         </div>
       )}

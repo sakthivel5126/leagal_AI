@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import ResultCard, { ResultList } from './ResultCard';
 
 const ICONS = {
@@ -43,12 +44,37 @@ const ICONS = {
         d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
     </svg>
   ),
+  acts: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+    </svg>
+  ),
 };
 
-/**
- * Dashboard displaying all legal analysis results in organized cards.
- */
 function ResultDashboard({ analysis, fileName, onReset }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(analysis.summary || '');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDownloadJson = () => {
+    const blob = new Blob([JSON.stringify({ fileName, analysis }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(fileName || 'analysis').replace(/\.[^.]+$/, '')}_analysis.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const sections = [
     {
       key: 'summary',
@@ -64,25 +90,19 @@ function ResultDashboard({ analysis, fileName, onReset }) {
       key: 'keyFacts',
       title: 'Key Facts',
       icon: ICONS.facts,
-      content: (
-        <ResultList items={analysis.keyFacts} emptyMessage="No key facts identified." />
-      ),
+      content: <ResultList items={analysis.keyFacts} emptyMessage="No key facts identified." />,
     },
     {
       key: 'clauses',
       title: 'Important Clauses',
       icon: ICONS.clauses,
-      content: (
-        <ResultList items={analysis.clauses} emptyMessage="No clauses identified." />
-      ),
+      content: <ResultList items={analysis.clauses} emptyMessage="No clauses identified." />,
     },
     {
       key: 'rights',
       title: 'Rights & Obligations',
       icon: ICONS.rights,
-      content: (
-        <ResultList items={analysis.rights} emptyMessage="No rights or obligations identified." />
-      ),
+      content: <ResultList items={analysis.rights} emptyMessage="No rights or obligations identified." />,
     },
     {
       key: 'dates',
@@ -92,8 +112,7 @@ function ResultDashboard({ analysis, fileName, onReset }) {
       content: analysis.dates?.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {analysis.dates.map((date, i) => (
-            <span key={i} className="inline-flex items-center px-3 py-1.5 bg-amber-100
-                                     text-amber-800 rounded-full text-sm font-medium">
+            <span key={i} className="inline-flex items-center px-3 py-1.5 bg-amber-100 text-amber-800 rounded-full text-sm font-medium">
               {date}
             </span>
           ))}
@@ -106,17 +125,37 @@ function ResultDashboard({ analysis, fileName, onReset }) {
       key: 'legalPhrases',
       title: 'Legal Phrases',
       icon: ICONS.phrases,
-      content: (
-        <ResultList items={analysis.legalPhrases} emptyMessage="No legal phrases identified." />
-      ),
+      content: <ResultList items={analysis.legalPhrases} emptyMessage="No legal phrases identified." />,
     },
     {
       key: 'risks',
       title: 'Risk Analysis',
       variant: 'risk',
       icon: ICONS.risks,
-      content: (
-        <ResultList items={analysis.risks} emptyMessage="No risks identified." />
+      content: <ResultList items={analysis.risks} emptyMessage="No risks identified." />,
+      fullWidth: true,
+    },
+    {
+      key: 'matchedActs',
+      title: 'Referenced Indian Legal Acts & Sections',
+      variant: 'default',
+      icon: ICONS.acts,
+      content: analysis.matchedActs?.length > 0 ? (
+        <div className="space-y-3">
+          {analysis.matchedActs.map((act, idx) => (
+            <div key={idx} className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span className="font-semibold text-sm text-primary-700">{act.actName}</span>
+                <span className="text-xs px-2 py-0.5 rounded bg-primary-100 text-primary-800 font-medium">
+                  Section {act.section}
+                </span>
+              </div>
+              <p className="text-xs text-gray-600 leading-relaxed">{act.excerpt}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-gray-500 italic">No direct statutory Act matches found in the corpus.</p>
       ),
       fullWidth: true,
     },
@@ -124,22 +163,36 @@ function ResultDashboard({ analysis, fileName, onReset }) {
 
   return (
     <div className="space-y-6">
-      {/* Dashboard Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Analysis Results</h2>
-          {fileName && (
-            <p className="text-sm text-gray-500 mt-1">
-              Document: <span className="font-medium text-gray-700">{fileName}</span>
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-3 mt-1 text-sm text-gray-500">
+            {fileName && (
+              <span>
+                Document: <span className="font-medium text-gray-700">{fileName}</span>
+              </span>
+            )}
+            {analysis.wordCount > 0 && (
+              <span>• {analysis.wordCount} words • {analysis.sentenceCount} sentences</span>
+            )}
+          </div>
         </div>
-        <button onClick={onReset} className="btn-secondary self-start sm:self-auto">
-          Analyze Another Document
-        </button>
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <button type="button" onClick={handleCopySummary} className="btn-secondary text-sm py-2 px-4">
+            {copied ? 'Copied!' : 'Copy Summary'}
+          </button>
+          <button type="button" onClick={handleDownloadJson} className="btn-secondary text-sm py-2 px-4">
+            Export JSON
+          </button>
+          <button type="button" onClick={() => window.print()} className="btn-secondary text-sm py-2 px-4">
+            Print / PDF
+          </button>
+          <button type="button" onClick={onReset} className="btn-primary text-sm py-2 px-4">
+            Analyze Another
+          </button>
+        </div>
       </div>
 
-      {/* Result Cards Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {sections.map((section) => (
           <ResultCard

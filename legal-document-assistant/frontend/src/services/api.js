@@ -7,11 +7,11 @@ const api = axios.create({
   timeout: 1800000,
 });
 
-/**
- * Upload a legal document for AI analysis.
- * @param {File} file - PDF or DOCX file
- * @returns {Promise<Object>} Analysis response from backend
- */
+export async function getHealth() {
+  const response = await api.get('/health', { timeout: 5000 });
+  return response.data;
+}
+
 export async function uploadDocument(file) {
   const formData = new FormData();
   formData.append('document', file);
@@ -23,13 +23,28 @@ export async function uploadDocument(file) {
   return response.data;
 }
 
-/**
- * Retrieve a previously analyzed document by ID.
- * @param {string} documentId
- * @returns {Promise<Object>}
- */
+export async function analyzePastedText(text, title = 'Pasted Legal Text.txt') {
+  const response = await api.post('/upload/text', { text, title });
+  return response.data;
+}
+
+export async function listDocuments() {
+  const response = await api.get('/upload');
+  return response.data;
+}
+
 export async function getDocument(documentId) {
   const response = await api.get(`/upload/${documentId}`);
+  return response.data;
+}
+
+export async function deleteDocument(documentId) {
+  const response = await api.delete(`/upload/${documentId}`);
+  return response.data;
+}
+
+export async function searchLegalActs(query, limit = 10) {
+  const response = await api.get('/acts/search', { params: { q: query, limit } });
   return response.data;
 }
 

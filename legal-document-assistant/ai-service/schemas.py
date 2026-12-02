@@ -3,6 +3,15 @@
 from pydantic import BaseModel, Field
 
 
+class MatchedAct(BaseModel):
+    """Relevant Indian Act / statutory section matched from the legal corpus."""
+
+    actName: str
+    section: str
+    excerpt: str
+    score: float = 0.0
+
+
 class AnalyzeRequest(BaseModel):
     """Request body for document analysis."""
 
@@ -20,9 +29,13 @@ class AnalysisResponse(BaseModel):
     dates: list[str]
     legalPhrases: list[str]
     risks: list[str]
+    matchedActs: list[MatchedAct] = Field(default_factory=list)
+    wordCount: int = 0
+    sentenceCount: int = 0
 
 
 class HealthResponse(BaseModel):
     """Health check response."""
 
     status: str
+    actsIndexed: int = 0

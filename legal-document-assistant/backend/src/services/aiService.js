@@ -1,13 +1,8 @@
 import axios from 'axios';
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
-// Default to 5 minutes — LLM inference on CPU can take 60-300+ seconds.
-// Override via AI_TIMEOUT_MS environment variable.
 const AI_TIMEOUT_MS = parseInt(process.env.AI_TIMEOUT_MS || '300000', 10);
 
-/**
- * Forward cleaned document text to the FastAPI AI service for analysis.
- */
 export async function analyzeWithAiService(text, documentId = null) {
   try {
     const response = await axios.post(
@@ -35,9 +30,22 @@ export async function analyzeWithAiService(text, documentId = null) {
   }
 }
 
-/**
- * Check AI service health.
- */
+export async function searchLegalActs(query, limit = 10) {
+  try {
+    const response = await axios.get(`${AI_SERVICE_URL}/acts/search`, {
+      params: { q: query, limit },
+      timeout: 10000,
+    });
+    return response.data;
+  } catch (error) {
+    if (error.response) {
+      const detail = error.response.data?.detail || error.response.data?.error || 'Search failed';
+      throw new Error(detail);
+    }
+    throw new Error('AI service is unavailable for act search.');
+  }
+}
+
 export async function checkAiServiceHealth() {
   try {
     const response = await axios.get(`${AI_SERVICE_URL}/health`, { timeout: 5000 });

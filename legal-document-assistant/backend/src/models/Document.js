@@ -1,8 +1,15 @@
 import mongoose from 'mongoose';
 
-/**
- * MongoDB schema for storing document upload metadata and analysis results.
- */
+const matchedActSchema = new mongoose.Schema(
+  {
+    actName: String,
+    section: String,
+    excerpt: String,
+    score: Number,
+  },
+  { _id: false }
+);
+
 const documentSchema = new mongoose.Schema(
   {
     originalName: { type: String, required: true },
@@ -17,6 +24,9 @@ const documentSchema = new mongoose.Schema(
       dates: [String],
       legalPhrases: [String],
       risks: [String],
+      matchedActs: [matchedActSchema],
+      wordCount: { type: Number, default: 0 },
+      sentenceCount: { type: Number, default: 0 },
     },
     status: {
       type: String,

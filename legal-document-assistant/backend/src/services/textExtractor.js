@@ -4,47 +4,42 @@ import mammoth from 'mammoth';
 const ALLOWED_MIME_TYPES = {
   'application/pdf': 'pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'text/plain': 'txt',
 };
 
-/**
- * Validate uploaded file type.
- */
-export function validateFileType(mimetype) {
-  return ALLOWED_MIME_TYPES[mimetype] || null;
+export function validateFileType(mimetype, filename = '') {
+  if (ALLOWED_MIME_TYPES[mimetype]) return ALLOWED_MIME_TYPES[mimetype];
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'pdf';
+  if (lower.endsWith('.docx')) return 'docx';
+  if (lower.endsWith('.txt')) return 'txt';
+  return null;
 }
 
-/**
- * Extract raw text from PDF buffer using pdf-parse.
- */
 async function extractFromPdf(buffer) {
   const data = await pdfParse(buffer);
   return data.text || '';
 }
 
-/**
- * Extract raw text from DOCX buffer using mammoth.
- */
 async function extractFromDocx(buffer) {
   const result = await mammoth.extractRawText({ buffer });
   return result.value || '';
 }
 
-/**
- * Extract text from uploaded file based on MIME type.
- */
-export async function extractTextFromFile(buffer, mimetype) {
-  const fileType = validateFileType(mimetype);
+export async function extractTextFromFile(buffer, mimetype, filename = '') {
+  const fileType = validateFileType(mimetype, filename);
 
   if (!fileType) {
-    throw new Error('Unsupported file type. Only PDF and DOCX are allowed.');
+    throw new Error('Unsupported file type. Only PDF, DOCX, and TXT are allowed.');
   }
 
   let rawText = '';
-
   if (fileType === 'pdf') {
     rawText = await extractFromPdf(buffer);
   } else if (fileType === 'docx') {
     rawText = await extractFromDocx(buffer);
+  } else if (fileType === 'txt') {
+    rawText = buffer.toString('utf8');
   }
 
   if (!rawText || !rawText.trim()) {
@@ -54,10 +49,6 @@ export async function extractTextFromFile(buffer, mimetype) {
   return rawText;
 }
 
-/**
- * Clean extracted text before sending to AI service.
- * Basic normalization — full preprocessing happens in FastAPI.
- */
 export function cleanExtractedText(text) {
   return text
     .replace(/\r\n/g, '\n')
