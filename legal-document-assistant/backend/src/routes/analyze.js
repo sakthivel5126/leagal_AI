@@ -3,6 +3,8 @@
 // Expected FastAPI endpoint: http://localhost:8000/analyze
 
 import express from 'express';
+import { askWithAiService } from '../services/aiService.js';
+import { getDocumentRecordById } from '../services/documentStore.js';
 
 const router = express.Router();
 
@@ -28,6 +30,32 @@ router.post('/', async (req, res) => {
   } catch (err) {
     console.error('Error in /api/analyze route:', err);
     return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/ask', async (req, res) => {
+  try {
+    const { documentId, text, question } = req.body || {};
+    const q = String(question || '').trim();
+    if (q.length < 2) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid question.' });
+    }
+    let docText = String(text || '').trim();
+    if (!docText && documentId) {
+      const record = await getDocumentRecordById(documentId);
+      const clientSession = String(req.headers['x-session-token'] || '').trim();
+      if (!record || (record.sessionToken && clientSession && record.sessionToken !== clientSession)) {
+        return res.status(404).json({ success: false, error: 'Document not found or access denied.' });
+      }
+      docText = record.extractedText || '';
+    }
+    if (!docText) {
+      return res.status(400).json({ success: false, error: 'Document text or valid documentId is required.' });
+    }
+    const result = await askWithAiService(docText, q);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return res.status(502).json({ success: false, error: err.message || 'Q&A failed.' });
   }
 });
 

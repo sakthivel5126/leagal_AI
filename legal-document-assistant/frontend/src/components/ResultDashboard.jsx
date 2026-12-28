@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ResultCard, { ResultList } from './ResultCard';
+import { askDocumentQuestion } from '../services/api';
 
 const ICONS = {
   summary: (
@@ -54,6 +55,10 @@ const ICONS = {
 
 function ResultDashboard({ analysis, fileName, onReset }) {
   const [copied, setCopied] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [qaLoading, setQaLoading] = useState(false);
+  const [qaResult, setQaResult] = useState(null);
+  const [qaError, setQaError] = useState('');
 
   const handleCopySummary = async () => {
     try {
@@ -73,6 +78,59 @@ function ResultDashboard({ analysis, fileName, onReset }) {
     a.download = `${(fileName || 'analysis').replace(/\.[^.]+$/, '')}_analysis.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadMarkdown = () => {
+    const lines = [
+      `# Legal Document Analysis: ${fileName || 'Document'}`,
+      `Inference Mode: ${analysis.inferenceMode || 'qwen-lora-model'}`,
+      '',
+      '> **Disclaimer:** Informational analysis only — not formal legal advice. Consult a qualified legal professional.',
+      '',
+      '## Summary',
+      analysis.summary || 'N/A',
+      '',
+      '## Key Facts',
+      ...(analysis.keyFacts || []).map((x) => `- ${x}`),
+      '',
+      '## Important Clauses',
+      ...(analysis.clauses || []).map((x) => `- ${x}`),
+      '',
+      '## Potential Risks',
+      ...(analysis.risks || []).map((x) => `- ${x}`),
+      '',
+      '## Matched Statutory Provisions',
+      ...(analysis.matchedActs || []).map((a) => `- **${a.actName}** (${a.section}): ${a.excerpt}`),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(fileName || 'analysis').replace(/\.[^.]+$/, '')}_report.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAsk = async (e) => {
+    e.preventDefault();
+    if (!question.trim()) return;
+    setQaLoading(true);
+    setQaError('');
+    try {
+      const contextText = [
+        analysis.summary,
+        ...(analysis.keyFacts || []),
+        ...(analysis.clauses || []),
+        ...(analysis.rights || []),
+        ...(analysis.risks || []),
+      ].filter(Boolean).join('\n');
+      const res = await askDocumentQuestion(null, question.trim(), contextText);
+      setQaResult(res);
+    } catch (err) {
+      setQaError(err.response?.data?.error || err.message || 'Could not answer question.');
+    } finally {
+      setQaLoading(false);
+    }
   };
 
   const sections = [
@@ -175,11 +233,17 @@ function ResultDashboard({ analysis, fileName, onReset }) {
             {analysis.wordCount > 0 && (
               <span>• {analysis.wordCount} words • {analysis.sentenceCount} sentences</span>
             )}
+            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${analysis.inferenceMode === 'lightweight-rag-fallback' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+              {analysis.inferenceMode === 'lightweight-rag-fallback' ? 'Lightweight RAG Fallback' : 'Qwen 2.5 + LoRA Model'}
+            </span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           <button type="button" onClick={handleCopySummary} className="btn-secondary text-sm py-2 px-4">
             {copied ? 'Copied!' : 'Copy Summary'}
+          </button>
+          <button type="button" onClick={handleDownloadMarkdown} className="btn-secondary text-sm py-2 px-4">
+            Download Report (.md)
           </button>
           <button type="button" onClick={handleDownloadJson} className="btn-secondary text-sm py-2 px-4">
             Export JSON
@@ -191,6 +255,10 @@ function ResultDashboard({ analysis, fileName, onReset }) {
             Analyze Another
           </button>
         </div>
+      </div>
+
+      <div className="mb-6 p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm">
+        <strong>Legal Information Disclaimer:</strong> This tool provides automated informational analysis and statutory retrieval only. It does not constitute legal advice or create an attorney-client relationship. Verify all clauses and citations with a qualified advocate.
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -205,6 +273,42 @@ function ResultDashboard({ analysis, fileName, onReset }) {
             {section.content}
           </ResultCard>
         ))}
+      </div>
+
+      <div className="mt-6 bg-white border border-gray-200 rounded-xl p-5 shadow-sm print:hidden">
+        <h3 className="text-base font-semibold text-gray-900 mb-2">Ask a Question About This Document</h3>
+        <form onSubmit={handleAsk} className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="e.g., What are the termination notice requirements or penalties?"
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+          />
+          <button type="submit" disabled={qaLoading} className="btn-primary text-sm py-2 px-4">
+            {qaLoading ? 'Answering...' : 'Ask AI'}
+          </button>
+        </form>
+        {qaError && <p className="mt-2 text-sm text-red-600">{qaError}</p>}
+        {qaResult && (
+          <div className="mt-4 p-4 rounded-lg bg-gray-50 border border-gray-200 text-sm space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-gray-800">Answer</span>
+              <span className="text-xs text-gray-500">Mode: {qaResult.inferenceMode}</span>
+            </div>
+            <p className="whitespace-pre-line text-gray-700">{qaResult.answer}</p>
+            {qaResult.citations?.length > 0 && (
+              <div className="pt-2 border-t border-gray-200">
+                <p className="text-xs font-semibold text-gray-600 mb-1">Matched Statutory Citations:</p>
+                <ul className="text-xs text-gray-600 space-y-1">
+                  {qaResult.citations.map((c, idx) => (
+                    <li key={idx}>• <strong>{c.actName}</strong> ({c.section})</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -13,13 +13,21 @@ import {
 
 const router = express.Router();
 
+function getSessionToken(req) {
+  return String(req.headers['x-session-token'] || '').trim();
+}
+
 /**
  * GET /upload
- * List recently analyzed documents.
+ * List recently analyzed documents scoped to the caller's session token.
  */
-router.get('/', async (_req, res) => {
+router.get('/', async (req, res) => {
   try {
-    const documents = await listDocumentRecords(30);
+    const sessionToken = getSessionToken(req);
+    const allDocs = await listDocumentRecords(50);
+    const documents = sessionToken
+      ? allDocs.filter((d) => !d.sessionToken || d.sessionToken === sessionToken).slice(0, 30)
+      : allDocs.slice(0, 30);
     return res.status(200).json({ success: true, documents });
   } catch (error) {
     return res.status(500).json({ success: false, error: 'Failed to list documents.' });
@@ -40,11 +48,14 @@ router.post('/text', async (req, res) => {
     }
 
     const cleanedText = cleanExtractedText(rawText);
+    const sessionToken = getSessionToken(req);
     documentRecord = await createDocumentRecord({
       originalName: title,
       mimeType: 'text/plain',
       fileSize: Buffer.byteLength(rawText, 'utf8'),
       extractedTextLength: cleanedText.length,
+      extractedText: cleanedText.slice(0, 20000),
+      sessionToken,
       status: 'processing',
     });
 
@@ -83,18 +94,23 @@ router.post('/', upload.single('document'), async (req, res) => {
     }
 
     const { originalname, mimetype, size, buffer } = req.file;
+    const sessionToken = getSessionToken(req);
 
     documentRecord = await createDocumentRecord({
       originalName: originalname,
       mimeType: mimetype,
       fileSize: size,
+      sessionToken,
       status: 'processing',
     });
 
     const rawText = await extractTextFromFile(buffer, mimetype, originalname);
     const cleanedText = cleanExtractedText(rawText);
 
-    await updateDocumentRecord(documentRecord._id, { extractedTextLength: cleanedText.length });
+    await updateDocumentRecord(documentRecord._id, {
+      extractedTextLength: cleanedText.length,
+      extractedText: cleanedText.slice(0, 20000),
+    });
 
     const analysis = await analyzeWithAiService(cleanedText, String(documentRecord._id));
     await updateDocumentRecord(documentRecord._id, { analysis, status: 'completed' });
@@ -141,7 +157,8 @@ router.post('/', upload.single('document'), async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const document = await getDocumentRecordById(req.params.id);
-    if (!document) {
+    const sessionToken = getSessionToken(req);
+    if (!document || (document.sessionToken && sessionToken && document.sessionToken !== sessionToken)) {
       return res.status(404).json({ success: false, error: 'Document not found.' });
     }
 
@@ -166,6 +183,11 @@ router.get('/:id', async (req, res) => {
  */
 router.delete('/:id', async (req, res) => {
   try {
+    const existing = await getDocumentRecordById(req.params.id);
+    const sessionToken = getSessionToken(req);
+    if (!existing || (existing.sessionToken && sessionToken && existing.sessionToken !== sessionToken)) {
+      return res.status(404).json({ success: false, error: 'Document not found.' });
+    }
     const deleted = await deleteDocumentRecordById(req.params.id);
     if (!deleted) {
       return res.status(404).json({ success: false, error: 'Document not found.' });

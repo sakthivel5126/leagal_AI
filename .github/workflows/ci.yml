@@ -1,0 +1,35 @@
+name: Legal AI CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build Frontend
+        working-directory: legal-document-assistant/frontend
+        run: |
+          npm install
+          npm run build
+      - name: Syntax Check Backend
+        working-directory: legal-document-assistant/backend
+        run: |
+          npm install
+          node --check src/server.js
+          node --check src/routes/upload.js
+          node --check src/routes/analyze.js
+      - name: Syntax Check AI Service
+        working-directory: legal-document-assistant/ai-service
+        run: |
+          python -m py_compile main.py legal_llm.py schemas.py legal_acts_rag.py preprocessing.py utils.py

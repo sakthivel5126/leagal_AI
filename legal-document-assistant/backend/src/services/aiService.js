@@ -46,6 +46,23 @@ export async function searchLegalActs(query, limit = 10) {
   }
 }
 
+export async function askWithAiService(text, question) {
+  try {
+    const response = await axios.post(
+      `${AI_SERVICE_URL}/ask`,
+      { text, question },
+      { headers: { 'Content-Type': 'application/json' }, timeout: AI_TIMEOUT_MS }
+    );
+    return response.data;
+  } catch (error) {
+    if (error.response) {
+      const detail = error.response.data?.detail || error.response.data?.error || 'AI Q&A error';
+      throw new Error(`AI service error (${error.response.status}): ${detail}`);
+    }
+    throw new Error(`Failed to reach AI service: ${error.message}`);
+  }
+}
+
 export async function checkAiServiceHealth() {
   try {
     const response = await axios.get(`${AI_SERVICE_URL}/health`, { timeout: 5000 });
