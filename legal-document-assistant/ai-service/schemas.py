@@ -32,6 +32,26 @@ class AnalysisResponse(BaseModel):
     matchedActs: list[MatchedAct] = Field(default_factory=list)
     wordCount: int = 0
     sentenceCount: int = 0
+    inferenceMode: str = "qwen-lora-model"
+
+
+class AskRequest(BaseModel):
+    """Request body for legal document question answering."""
+
+    text: str = Field(..., min_length=1, description="Document text")
+    question: str = Field(..., min_length=2, description="User question about the document")
+
+
+class AskResponse(BaseModel):
+    """Grounded Q&A response with statutory citations."""
+
+    answer: str
+    citations: list[MatchedAct] = Field(default_factory=list)
+    inferenceMode: str
+    disclaimer: str = (
+        "Informational analysis only — not formal legal advice. "
+        "Verify all provisions with a qualified advocate."
+    )
 
 
 class HealthResponse(BaseModel):
@@ -39,3 +59,5 @@ class HealthResponse(BaseModel):
 
     status: str
     actsIndexed: int = 0
+    modelLoaded: bool = False
+    inferenceMode: str = "lightweight-rag-fallback"

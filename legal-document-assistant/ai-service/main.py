@@ -7,6 +7,7 @@ and returns structured legal analysis + matched statutory references.
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -14,8 +15,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from legal_acts_rag import acts_index
-from legal_llm import analyze_document, model_load_error, model_loaded
-from schemas import AnalysisResponse, AnalyzeRequest, HealthResponse
+from legal_llm import (
+    analyze_document,
+    analyze_document_lightweight,
+    answer_document_question,
+    model_load_error,
+    model_loaded,
+)
+from schemas import AnalysisResponse, AnalyzeRequest, AskRequest, AskResponse, HealthResponse
 from utils import setup_logging, truncate_text
 
 SERVICE_NAME = "legal-document-ai-service"
@@ -85,16 +92,14 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.get("/health", response_model=HealthResponse, tags=["Health"])
 async def health_check() -> HealthResponse:
-    if not _service_ready:
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "unavailable",
-                "detail": f"Model not loaded: {model_load_error}",
-                "actsIndexed": _acts_count,
-            },
-        )
-    return HealthResponse(status="healthy", actsIndexed=_acts_count)
+    lightweight = os.environ.get("LIGHTWEIGHT_MODE", "").strip().lower() in ("1", "true", "yes")
+    mode = "qwen-lora-model" if (model_loaded and not lightweight) else "lightweight-rag-fallback"
+    return HealthResponse(
+        status="healthy",
+        actsIndexed=_acts_count,
+        modelLoaded=bool(model_loaded and not lightweight),
+        inferenceMode=mode,
+    )
 
 
 @app.post("/analyze", response_model=AnalysisResponse, tags=["Analysis"])
@@ -102,24 +107,29 @@ async def analyze_legal_document(request: AnalyzeRequest) -> AnalysisResponse:
     if not request.text or not request.text.strip():
         raise HTTPException(status_code=400, detail="Document text cannot be empty")
 
-    if not model_loaded:
-        raise HTTPException(
-            status_code=503,
-            detail=f"AI model is not available: {model_load_error}. Please restart the AI service.",
-        )
-
-    logger.info("Analyze request received — offloading inference to thread pool")
-    logger.debug("Text preview: %s", truncate_text(request.text))
-
+    lightweight = os.environ.get("LIGHTWEIGHT_MODE", "").strip().lower() in ("1", "true", "yes")
     loop = asyncio.get_event_loop()
     try:
-        return await loop.run_in_executor(None, analyze_document, request.text)
+        if model_loaded and not lightweight:
+            return await loop.run_in_executor(None, analyze_document, request.text)
+        return await loop.run_in_executor(None, analyze_document_lightweight, request.text)
     except ValueError as exc:
         logger.warning("Validation error during analysis: %s", exc)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Analysis failed")
         raise HTTPException(status_code=500, detail="Document analysis failed") from exc
+
+
+@app.post("/ask", response_model=AskResponse, tags=["Q&A"])
+async def ask_legal_question(request: AskRequest) -> AskResponse:
+    if not request.text.strip() or not request.question.strip():
+        raise HTTPException(status_code=400, detail="Document text and question are required.")
+    loop = asyncio.get_event_loop()
+    answer, citations, mode = await loop.run_in_executor(
+        None, answer_document_question, request.text, request.question
+    )
+    return AskResponse(answer=answer, citations=citations, inferenceMode=mode)
 
 
 @app.get("/acts/search", tags=["Legal Corpus"])

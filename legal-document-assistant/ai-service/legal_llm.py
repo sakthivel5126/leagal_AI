@@ -125,7 +125,10 @@ def load_model_and_tokenizer():
         logger.error("Failed to load model or tokenizer: %s", e, exc_info=True)
 
 
-load_model_and_tokenizer()
+if os.environ.get("LIGHTWEIGHT_MODE", "").strip().lower() not in ("1", "true", "yes"):
+    load_model_and_tokenizer()
+else:
+    logger.info("LIGHTWEIGHT_MODE enabled — skipping base LLM load and using RAG + deterministic extractor.")
 
 
 def _prepare_input_text(clean_txt: str) -> str:
@@ -263,4 +266,94 @@ def analyze_document(text: str) -> AnalysisResponse:
         matchedActs=matched_acts,
         wordCount=preprocessed["word_count"],
         sentenceCount=preprocessed["sentence_count"],
+        inferenceMode="qwen-lora-model",
     )
+
+
+def analyze_document_lightweight(text: str) -> AnalysisResponse:
+    """Deterministic CPU-friendly extraction + Indian Acts RAG when LLM weights are unavailable or disabled."""
+    preprocessed = preprocess_document(text)
+    clean_txt = preprocessed["clean_text"]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean_txt) if len(s.strip()) > 15]
+
+    summary = " ".join(sentences[:3]) if sentences else clean_txt[:400]
+    dates = list(dict.fromkeys(re.findall(
+        r"\b(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d+\s+(?:days?|months?|years?))\b",
+        clean_txt,
+    )))[:10]
+
+    clause_kw = ("shall", "hereby", "termination", "indemnif", "confidential", "arbitration", "jurisdiction", "liability", "payment", "warranty")
+    clauses = [s for s in sentences if any(k in s.lower() for k in clause_kw)][:8]
+
+    rights_kw = ("right to", "entitled to", "obligation", "must", "shall not", "duty", "agree to")
+    rights = [s for s in sentences if any(k in s.lower() for k in rights_kw)][:6]
+
+    risk_kw = ("penalty", "liable", "breach", "terminate", "forfeit", "damages", "default", "indemnity", "dispute", "void")
+    risks = [s for s in sentences if any(k in s.lower() for k in risk_kw)][:6]
+
+    phrase_matches = re.findall(
+        r"\b(?:force majeure|bona fide|prima facie|hereinafter|whereas|notwithstanding|inter alia|mutatis mutandis|arbitration|indemnification)\b",
+        clean_txt,
+        re.I,
+    )
+    legal_phrases = list(dict.fromkeys(p.lower() for p in phrase_matches))[:10]
+    matched_acts = [MatchedAct(**item) for item in acts_index.search(clean_txt, limit=5)]
+
+    return AnalysisResponse(
+        summary=summary,
+        keyFacts=sentences[:5],
+        clauses=clauses,
+        rights=rights,
+        dates=dates,
+        legalPhrases=legal_phrases,
+        risks=risks,
+        matchedActs=matched_acts,
+        wordCount=preprocessed["word_count"],
+        sentenceCount=preprocessed["sentence_count"],
+        inferenceMode="lightweight-rag-fallback",
+    )
+
+
+def answer_document_question(text: str, question: str) -> tuple[str, list[MatchedAct], str]:
+    """Answer a question strictly grounded in the document text and Indian Acts RAG."""
+    preprocessed = preprocess_document(text)
+    clean_txt = preprocessed["clean_text"]
+    citations = [MatchedAct(**item) for item in acts_index.search(f"{question} {clean_txt[:600]}", limit=4)]
+
+    lightweight = os.environ.get("LIGHTWEIGHT_MODE", "").strip().lower() in ("1", "true", "yes")
+    if model_loaded and not lightweight:
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a legal document assistant. Answer the user's question using ONLY "
+                    "the provided document text. Do not invent legal provisions or case citations. "
+                    "If the document does not state the answer, say so clearly."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Document:\n{clean_txt[:5000]}\n\nQuestion: {question}",
+            },
+        ]
+        prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
+        with torch.no_grad():
+            outputs = model.generate(**inputs, max_new_tokens=350, do_sample=False, pad_token_id=tokenizer.pad_token_id)
+        ans = tokenizer.decode(outputs[0][len(inputs.input_ids[0]):], skip_special_tokens=True).strip()
+        return ans or "No relevant answer could be generated from the document.", citations, "qwen-lora-model"
+
+    # Grounded extractive fallback
+    q_words = {w for w in re.findall(r"[a-zA-Z]{3,}", question.lower()) if w not in {"what", "when", "where", "which", "does", "this", "that", "with", "from", "have", "about"}}
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean_txt) if len(s.strip()) > 10]
+    scored = sorted(
+        ((sum(1 for w in q_words if w in s.lower()), s) for s in sentences),
+        key=lambda x: x[0],
+        reverse=True,
+    )
+    top = [s for score, s in scored[:3] if score > 0]
+    if top:
+        answer = "Based on the uploaded document:\n\n" + "\n".join(f"- {s}" for s in top)
+    else:
+        answer = "No exact match for that question was found in the uploaded document text."
+    return answer, citations, "lightweight-rag-fallback"
