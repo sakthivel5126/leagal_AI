@@ -1,5 +1,7 @@
 # Legal AI — AI-Powered Legal Document Assistant (`leagal_AI`)
 
+**[Live demo](https://legalai-sv.vercel.app)** (lightweight mode)
+
 > An end-to-end AI legal document analysis platform powered by a fine-tuned **Qwen 2.5 1.5B + LoRA** model and an **Indian Statutory Acts Retrieval (RAG)** engine over 35,892 indexed legal sections.
 
 ## Overview
